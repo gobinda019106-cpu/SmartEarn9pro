@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SmartEarn Pro - Elite</title>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.22.1/firebase-database-compat.js"></script>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        :root {
+            --primary: #6366f1;
+            --secondary: #a855f7;
+            --bg: #f8fafc;
+            --card: #ffffff;
+            --text: #1e293b;
+            --accent: #10b981;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+        body { background: var(--bg); color: var(--text); padding-bottom: 90px; }
+
+        #notice-bar { background: #fee2e2; color: #b91c1c; padding: 10px; font-size: 13px; text-align: center; display: none; font-weight: 600; border-bottom: 1px solid #fecaca; }
+
+        #loader { position: fixed; inset: 0; background: white; display: flex; align-items: center; justify-content: center; z-index: 99999; flex-direction: column; }
+
+        .header {
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            padding: 30px 20px 60px;
+            color: white;
+            border-radius: 0 0 35px 35px;
+            box-shadow: 0 10px 25px rgba(99, 102, 241, 0.2);
+        }
+
+        .container { padding: 0 18px; margin-top: -45px; }
+
+        .glass-card {
+            background: rgba(255, 255, 255, 0.9);
+            backdrop-filter: blur(10px);
+            border-radius: 25px;
+            padding: 22px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.05);
+            margin-bottom: 20px;
+            border: 1px solid rgba(255,255,255,0.3);
+        }
+
+        .balance-title { font-size: 13px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; }
+        .balance-amt { font-size: 38px; font-weight: 800; color: var(--text); margin: 5px 0; }
+
+        .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 20px; }
+        .stat-card { background: var(--card); padding: 18px; border-radius: 22px; text-align: center; box-shadow: 0 4px 15px rgba(0,0,0,0.02); }
+        .stat-card i { font-size: 20px; margin-bottom: 8px; color: var(--primary); }
+
+        #ad-overlay {
+            display: none; position: fixed; top:0; left:0; width:100%; height:100%;
+            background: rgba(15, 23, 42, 0.95); z-index: 9999;
+            flex-direction: column; justify-content: center; align-items: center; color: white;
+        }
+        .timer-circle {
+            width: 100px; height: 100px; border: 4px solid var(--primary);
+            border-radius: 50%; display: flex; justify-content: center; align-items: center;
+            font-size: 32px; font-weight: 800; margin-bottom: 20px;
+            box-shadow: 0 0 20px var(--primary);
+        }
+
+        .bottom-nav {
+            position: fixed; bottom: 0; width: 100%; background: var(--card);
+            display: flex; justify-content: space-around; padding: 12px 0;
+            border-radius: 25px 25px 0 0; box-shadow: 0 -5px 25px rgba(0,0,0,0.05);
+            z-index: 1000;
+        }
+        .nav-item { text-align: center; color: #94a3b8; font-size: 12px; font-weight: 600; cursor: pointer; flex: 1; }
+        .nav-item.active { color: var(--primary); }
+        .nav-item i { font-size: 22px; display: block; margin-bottom: 4px; }
+
+        .btn-action {
+            background: linear-gradient(to right, var(--primary), var(--secondary));
+            color: white; border: none; padding: 16px; width: 100%;
+            border-radius: 18px; font-size: 16px; font-weight: 700;
+            box-shadow: 0 8px 20px rgba(99, 102, 241, 0.3); cursor: pointer;
+        }
+        .btn-action:disabled { background: #cbd5e1; box-shadow: none; cursor: not-allowed; }
+
+        .page { display: none; }
+        .page.active { display: block; animation: slideUp 0.4s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        .input-box { background: #f1f5f9; border: none; padding: 15px; border-radius: 12px; width: 100%; margin: 10px 0; font-size: 15px; outline: none; }
+    </style>
+</head>
+<body>
+
+    <div id="loader">
+        <i class="fas fa-circle-notch fa-spin" style="font-size: 40px; color: var(--primary);"></i>
+        <p style="margin-top: 10px;">SmartEarn Pro লোড হচ্ছে...</p>
+    </div>
+
+    <div id="notice-bar">
+        <i class="fas fa-bullhorn"></i> <span id="notice-text">লোডিং নোটিশ...</span>
+    </div>
+
+    <div id="ad-overlay">
+        <div class="timer-circle" id="ad-timer">20</div>
+        <h3>বিজ্ঞাপন চলছে...</h3>
+        <p style="color: #94a3b8; font-size: 14px;">স্কিপ করলে পয়েন্ট পাবেন না</p>
+    </div>
+
+    <div id="page-home" class="page active">
+        <div class="header">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h2 id="u-name">SmartEarn Pro</h2>
+                    <p id="u-id">UID: Loading...</p>
+                </div>
+                <i class="fa-solid fa-bell" style="font-size: 20px;"></i>
+            </div>
+        </div>
+        <div class="container">
+            <div class="glass-card">
+                <p class="balance-title">বর্তমান ব্যালেন্স (৳)</p>
+                <h1 class="balance-amt" id="money-text">৳ 0.00</h1>
+                <div style="display: flex; gap: 10px; margin-top: 10px;">
+                    <span style="font-size: 12px; color: var(--accent); font-weight: bold;"><i class="fa-solid fa-coins"></i> <span id="points-text">0</span> Points</span>
+                    <span style="font-size: 12px; color: #64748b;">(১০০ পয়েন্ট = ১ টাকা)</span>
+                </div>
+            </div>
+
+            <div class="stats-grid">
+                <div class="stat-card"><i class="fa-solid fa-play"></i><p style="font-size: 12px; color: #64748b;">আজকের কাজ</p><h3 id="task-count">0/30</h3></div>
+                <div class="stat-card"><i class="fa-solid fa-users"></i><p style="font-size: 12px; color: #64748b;">রেফার</p><h3 id="ref-count">0</h3></div>
+            </div>
+
+            <button class="btn-action" onclick="showPage('tasks', document.querySelector('.nav-item:nth-child(2)'))">কাজ শুরু করুন <i class="fa-solid fa-arrow-right"></i></button>
+        </div>
+    </div>
+
+    <div id="page-tasks" class="page">
+        <div class="header"><h2>উপার্জন কেন্দ্র</h2><p>অ্যাড দেখে ইনকাম করুন</p></div>
+        <div class="container">
+            <div class="glass-card" style="text-align: center;">
+                <i class="fa-solid fa-tv" style="font-size: 40px; color: var(--primary); margin-bottom: 15px;"></i>
+                <h3>Watch & Earn</h3>
+                <p style="margin-bottom: 20px; color: #64748b;">প্রতি অ্যাডে পাবেন ১০ পয়েন্ট</p>
+                <button class="btn-action" id="ad-btn" onclick="startVideoAd()">ভিডিও দেখুন</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="page-wallet" class="page">
+        <div class="header"><h2>উইথড্র</h2><p>আপনার টাকা পকেটে নিন</p></div>
+        <div class="container">
+            <div class="glass-card">
+                <p>পেমেন্ট মেথড</p>
+                <select class="input-box" id="pay-method">
+                    <option value="bkash">Bkash (বিকাশ)</option>
+                    <option value="nagad">Nagad (নগদ)</option>
+                </select>
+                <input type="number" class="input-box" id="pay-amount" placeholder="পরিমাণ (৳) - সর্বনিম্ন ৫০৳">
+                <input type="text" class="input-box" id="pay-number" placeholder="আপনার নম্বর">
+                <button class="btn-action" id="wd-btn" style="background: var(--accent);" onclick="requestWithdraw()">টাকা তুলুন</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="page-profile" class="page">
+        <div class="header" style="text-align: center;">
+            <div style="width: 80px; height: 80px; background: white; border-radius: 50%; margin: 0 auto 15px; display: flex; align-items: center; justify-content: center; color: var(--primary); font-size: 30px; box-shadow: 0 5px 15px rgba(0,0,0,0.1);">
+                <i class="fa-solid fa-user"></i>
+            </div>
+            <h2 id="prof-name">ইউজার নেম</h2>
+            <p id="prof-id">ID: 000000</p>
+        </div>
+        <div class="container">
+            <div class="glass-card">
+                <p>রেফার কোড: <b id="ref-code">SMART-889</b></p>
+            </div>
+            <button class="btn-action" style="background: #ef4444;" onclick="location.reload()">Refresh App</button>
+        </div>
+    </div>
+
+    <nav class="bottom-nav">
+        <div class="nav-item active" onclick="showPage('home', this)"><i class="fa-solid fa-house"></i><span>হোম</span></div>
+        <div class="nav-item" onclick="showPage('tasks', this)"><i class="fa-solid fa-bolt"></i><span>টাস্ক</span></div>
+        <div class="nav-item" onclick="showPage('wallet', this)"><i class="fa-solid fa-wallet"></i><span>উইথড্র</span></div>
+        <div class="nav-item" onclick="showPage('profile', this)"><i class="fa-solid fa-circle-user"></i><span>প্রোফাইল</span></div>
+    </nav>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyByNxowGzrp_nzjOZeR3GK3bt8O6b0T9XE",
+            authDomain: "pointearnbd.firebaseapp.com",
+            databaseURL: "https://pointearnbd-default-rtdb.firebaseio.com",
+            projectId: "pointearnbd",
+            storageBucket: "pointearnbd.firebasestorage.app",
+            messagingSenderId: "12998022036",
+            appId: "1:12998022036:web:6d53221de1b37dca24f581"
+        };
+
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+        const tg = window.Telegram.WebApp;
+        tg.expand();
+
+        const uid = tg.initDataUnsafe?.user?.id || "DEBUG_USER";
+        const userName = tg.initDataUnsafe?.user?.first_name || "Gobinda";
+        const today = new Date().toLocaleDateString();
+        let userRef = db.ref('users/' + uid);
+
+        let appData = {};
+
+        userRef.on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                if (data.blocked) {
+                    document.body.innerHTML = "<h2 style='text-align:center; padding:50px; color:red;'>আপনি ব্লকড!</h2>";
+                    return;
+                }
+                if (data.lastDate !== today) {
+                    userRef.update({ dailyTasks: 0, lastDate: today });
+                }
+                appData = data;
+                updateDisplay();
+            } else {
+                userRef.set({
+                    name: userName,
+                    points: 0,
+                    money: 0.00,
+                    dailyTasks: 0,
+                    lastDate: today,
+                    refCount: 0,
+                    uid: uid,
+                    withdrawLocked: false,
+                    blocked: false
+                });
+            }
+            document.getElementById('loader').style.display = 'none';
+        });
+
+        db.ref('settings/notice').on('value', (snap) => {
+            const notice = snap.val();
+            if(notice) {
+                document.getElementById('notice-bar').style.display = 'block';
+                document.getElementById('notice-text').innerText = notice;
+            }
+        });
+
+        function updateDisplay() {
+            document.getElementById('money-text').innerText = "৳ " + appData.money.toFixed(2);
+            document.getElementById('points-text').innerText = appData.points;
+            document.getElementById('task-count').innerText = appData.dailyTasks + "/30";
+            document.getElementById('ref-count').innerText = appData.refCount;
+            document.getElementById('u-name').innerText = "স্বাগতম, " + appData.name;
+            document.getElementById('u-id').innerText = "UID: " + appData.uid;
+            document.getElementById('prof-name').innerText = appData.name;
+            document.getElementById('prof-id').innerText = "ID: " + appData.uid;
+            document.getElementById('ref-code').innerText = "SE" + appData.uid;
+        }
+
+        function showPage(pageName, element) {
+            document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+            document.getElementById('page-' + pageName).classList.add('active');
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            if(element) element.classList.add('active');
+        }
+
+        // 📺 Monetag Ad System Integrated
+        let isTaskRunning = false;
+        function startVideoAd() {
+            if(isTaskRunning) return;
+            if(appData.dailyTasks >= 30) {
+                tg.showAlert("আপনার আজকের লিমিট শেষ!"); return;
+            }
+
+            isTaskRunning = true;
+            document.getElementById('ad-btn').disabled = true;
+            
+            // আপনার Monetag Direct Link এখানে বসানো হয়েছে
+            window.open("https://otieu.com/4/10462152", "_blank");
+
+            const overlay = document.getElementById('ad-overlay');
+            const timerDisplay = document.getElementById('ad-timer');
+            overlay.style.display = 'flex';
+
+            let timeLeft = 20;
+            const countdown = setInterval(() => {
+                timeLeft--;
+                timerDisplay.innerText = timeLeft;
+                if(timeLeft <= 0) {
+                    clearInterval(countdown);
+                    overlay.style.display = 'none';
+                    finalizeTask();
+                }
+            }, 1000);
+        }
+
+        function finalizeTask() {
+            userRef.transaction((current) => {
+                if (current) {
+                    current.points = (current.points || 0) + 10;
+                    current.money = current.points / 100;
+                    current.dailyTasks = (current.dailyTasks || 0) + 1;
+                }
+                return current;
+            }).then(() => {
+                isTaskRunning = false;
+                document.getElementById('ad-btn').disabled = false;
+                tg.showAlert("সফল! ১০ পয়েন্ট যোগ হয়েছে।");
+            });
+        }
+
+        function requestWithdraw() {
+            const amount = parseFloat(document.getElementById('pay-amount').value);
+            const num = document.getElementById('pay-number').value;
+            const method = document.getElementById('pay-method').value;
+
+            if(appData.withdrawLocked) {
+                tg.showAlert("আপনার একটি রিকোয়েস্ট পেন্ডিং আছে!"); return;
+            }
+            if(appData.money < amount || amount < 50) {
+                tg.showAlert("সঠিক ব্যালেন্স বা ন্যূনতম ৫০৳ দিন!"); return;
+            }
+            if(num.length < 11) {
+                tg.showAlert("সঠিক নম্বর দিন!"); return;
+            }
+
+            const wdBtn = document.getElementById('wd-btn');
+            wdBtn.disabled = true;
+
+            const reqId = db.ref('withdraws').push().key;
+            db.ref('withdraws/' + reqId).set({
+                uid: uid,
+                name: appData.name,
+                amount: amount,
+                phone: num,
+                method: method,
+                status: "pending",
+                time: firebase.database.ServerValue.TIMESTAMP
+            }).then(() => {
+                const newMoney = appData.money - amount;
+                userRef.update({
+                    money: newMoney,
+                    points: newMoney * 100,
+                    withdrawLocked: true
+                });
+                tg.showAlert("পেমেন্ট রিকোয়েস্ট সফল!");
+                wdBtn.disabled = false;
+            });
+        }
+    </script>
+</body>
+</html>
